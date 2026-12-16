@@ -41,6 +41,7 @@ type options struct {
 	pollInterval      time.Duration
 	attachIdleTimeout time.Duration
 	concurrencyChecks bool
+	runningOnly       bool
 }
 
 // WithEndpoints makes NewCloudClient target the API at apiBaseURL, whose tokens Docker Hub's create-access-token endpoint hubLoginURL (/v2/auth/token) issues, instead of production; hubLoginURL may be empty when no PAT is used, and NewCloudClient refuses either URL unless it is an absolute https URL without user info, query or fragment.
@@ -61,6 +62,12 @@ func WithPollInterval(interval time.Duration) Option {
 // WithSocketPath makes NewLocalClient target the daemon at that address, the absolute path of a Unix socket or, on Windows, a named pipe, instead of the default.
 func WithSocketPath(path string) LocalOption {
 	return localOption(func(o *options) { o.socketPath, o.hasSocketPath = path, true })
+}
+
+// WithRunningOnlyProcesses requires process operations to target an already
+// running sandbox. Daemons without this API reject the request.
+func WithRunningOnlyProcesses() LocalOption {
+	return localOption(func(o *options) { o.runningOnly = true })
 }
 
 // WithHTTPClient sets the HTTP client the SDK derives its clients from; nil selects a default one.
@@ -131,6 +138,9 @@ func newClient(o options) (*Client, error) {
 	switch {
 	case o.deployment.isLocal():
 		base.Transport = localDaemonTransport(o.deployment.socketPath, o.daemonUID)
+		if o.runningOnly {
+			base.Transport = runningOnlyTransport{base.Transport}
+		}
 	case o.httpClient != nil:
 		copied := *o.httpClient
 		base = &copied

@@ -209,3 +209,23 @@ func localDaemonTransport(address string, daemonUID func() int) *http.Transport 
 		ExpectContinueTimeout: time.Second,
 	}
 }
+
+type runningOnlyTransport struct{ http.RoundTripper }
+
+func (t runningOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	escaped := req.URL.EscapedPath()
+	sandbox, isSandbox := strings.CutPrefix(escaped, "/v0/sandboxes/")
+	_, operation, hasOperation := strings.Cut(sandbox, "/")
+	process := isSandbox && hasOperation &&
+		(operation == "exec" || operation == "processes" || strings.HasPrefix(operation, "processes/"))
+	if escaped != "/v0/features" && !process {
+		return t.RoundTripper.RoundTrip(req)
+	}
+	prefix := "/v0/running-only"
+	r := req.Clone(req.Context())
+	r.URL.Path = prefix + strings.TrimPrefix(req.URL.Path, "/v0")
+	if req.URL.RawPath != "" {
+		r.URL.RawPath = prefix + strings.TrimPrefix(escaped, "/v0")
+	}
+	return t.RoundTripper.RoundTrip(r)
+}

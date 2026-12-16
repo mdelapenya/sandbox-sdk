@@ -159,6 +159,18 @@ func TestLocalDaemonRequestsReachTheSocketWithoutAuthorization(t *testing.T) {
 	}
 }
 
+func TestRunningOnlyLocalDaemonUsesSeparateAdmissionRoute(t *testing.T) {
+	socket, seen := recordingDaemon(t, serveOnUnixSocket)
+	client := localDaemonClient(t, socket, sandbox.WithRunningOnlyProcesses())
+
+	callFeatures(t, client, 1)
+
+	want := []string{"GET localhost/v0/running-only/features auth= ua=" + wantUserAgent()}
+	if got := seen(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("requests = %q, want %q", got, want)
+	}
+}
+
 func TestLocalDaemonClientSendsIfMatchOnlyUnderConcurrencyChecks(t *testing.T) {
 	cases := map[string]struct {
 		opts        []sandbox.LocalOption
